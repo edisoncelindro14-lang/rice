@@ -31,23 +31,25 @@ function TreeNode({ node, childrenByParent, codesByMember, canPlaceMembers, onSe
             <span className="text-xs font-extrabold text-white drop-shadow-md tracking-wide">{isRoot ? "You" : `L${level}`}</span>
           </div>
         </div>
-        <div className="relative flex flex-wrap items-center justify-between gap-1 text-[11px] mb-1.5">
-          {timerEnabled ? (
-            <span className={`flex items-center gap-1 font-medium rounded-full px-1.5 py-0.5 ${isActive ? "bg-white/15" : "bg-white/10"}`}>
-              <Heart className={`w-3 h-3 ${isActive ? "text-white fill-white" : "text-white/60"}`} />
-              {isActive || status.secondsLeft > 0 ? formatTime(status.secondsLeft) : "Expired"}
-            </span>
-          ) : (
-            <>
-              <span title="Codes this member redeemed" className="flex items-center gap-1 font-medium rounded-full px-1.5 py-0.5 bg-white/15">
-                <Ticket className="w-3 h-3" /> {ownRedeemed} redeemed
+        <div className="relative flex items-center text-[11px] mb-1.5">
+          <div className="flex min-w-0 flex-col items-start gap-1 pr-11">
+            {timerEnabled ? (
+              <span className={`flex items-center gap-1 font-medium rounded-full px-1.5 py-0.5 ${isActive ? "bg-white/15" : "bg-white/10"}`}>
+                <Heart className={`w-3 h-3 ${isActive ? "text-white fill-white" : "text-white/60"}`} />
+                {isActive || status.secondsLeft > 0 ? formatTime(status.secondsLeft) : "Expired"}
               </span>
-              <span title="Downline redemptions counted toward this member's earnings" className="flex items-center gap-1 font-medium rounded-full px-1.5 py-0.5 bg-white/10">
-                <TrendingUp className="w-3 h-3" /> {earnedFromDownlines} downlines redeemed
-              </span>
-            </>
-          )}
-          <span className="font-bold bg-white/20 rounded-full px-1.5 py-0.5">{downlineCount}/8</span>
+            ) : (
+              <>
+                <span title="Codes this member redeemed" className="flex items-center gap-1 font-medium rounded-full px-1.5 py-0.5 bg-white/15">
+                  <Ticket className="w-3 h-3" /> {ownRedeemed} redeemed
+                </span>
+                <span title="Downline redemptions counted toward this member's earnings" className="flex items-center gap-1 font-medium rounded-full px-1.5 py-0.5 bg-white/10">
+                  <TrendingUp className="w-3 h-3" /> {earnedFromDownlines} downlines redeemed
+                </span>
+              </>
+            )}
+          </div>
+          <span className="absolute right-0 top-1/2 -translate-y-1/2 font-bold bg-white/20 rounded-full px-1.5 py-0.5">{downlineCount}/8</span>
         </div>
         <div className="relative h-1.5 rounded-full bg-white/15 overflow-hidden">
           <div className={`h-full rounded-full transition-all duration-500 ${isActive ? "bg-white/80" : "bg-white/50"}`} style={{ width: `${downlineCount / 8 * 100}%` }} />
