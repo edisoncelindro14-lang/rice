@@ -69,10 +69,11 @@ export default function CodeCabinet() {
     toast.success("Code copied! Paste it in the Maintenance Code box on your Dashboard.");
   }
 
+  const redeemTimerEnabled = systemSettings.find(s => s.setting_key === "redeem_timer_enabled")?.setting_value !== "false";
   const maintenance = currentMember ? maintenanceStatus(currentMember, codes) : null;
-  // Redeem is locked unless: never redeemed before, maintenance expired, or ≤1h left on the 12h countdown
-  const canRedeem = !maintenance || !maintenance.isGreen || maintenance.secondsLeft <= REDEEM_UNLOCK_THRESHOLD;
-  const lockSeconds = maintenance && maintenance.isGreen ? maintenance.secondsLeft : 0;
+  // Redeem is locked unless the timer is off, never redeemed before, maintenance expired, or ≤2h left on the 12h countdown
+  const canRedeem = !redeemTimerEnabled || !maintenance || !maintenance.isGreen || maintenance.secondsLeft <= REDEEM_UNLOCK_THRESHOLD;
+  const lockSeconds = redeemTimerEnabled && maintenance && maintenance.isGreen ? maintenance.secondsLeft : 0;
 
   async function handleRedeem(code) {
     if (!canRedeem) {
@@ -99,7 +100,9 @@ export default function CodeCabinet() {
         </div>
         <div>
           <h1 className="text-3xl font-bold text-gray-900">Code Cabinet</h1>
-          <p className="text-gray-500">Codes assigned to you by the store. Redemption unlocks when your 12-hour maintenance cycle has 2 hours remaining.</p>
+          <p className="text-gray-500">{redeemTimerEnabled
+            ? "Codes assigned to you by the store. Redemption unlocks when your 12-hour maintenance cycle has 2 hours remaining."
+            : "Codes assigned to you by the store. Redeem them anytime."}</p>
         </div>
       </motion.div>
 
