@@ -9,6 +9,7 @@ export function MaintenanceBanner() {
   const memberId = getSessionMemberId();
   const { data: members = [] } = useTable("members", { enabled: !!memberId });
   const { data: codes = [] } = useTable("maintenance_codes", { enabled: !!memberId });
+  const { data: settings = [] } = useTable("system_settings", { enabled: !!memberId });
 
   useEffect(() => {
     if (!memberId) return;
@@ -21,6 +22,8 @@ export function MaintenanceBanner() {
 
   const status = maintenanceStatus(member, codes);
   const { isGreen, secondsLeft, neverRedeemed } = status;
+  // With the redeem timer off there is no countdown to show — only the active/inactive state.
+  const timerEnabled = settings.find(s => s.setting_key === "redeem_code_timer_enabled")?.setting_value !== "false";
 
   return (
     <div className={`w-full py-3 sm:py-2.5 px-4 flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-3 font-semibold text-white ${isGreen ? "bg-blue-500" : "bg-black"}`}>
@@ -33,23 +36,27 @@ export function MaintenanceBanner() {
           <AlertCircle className="w-5 h-5 flex-shrink-0 animate-pulse" />
         )}
         <span className="text-sm font-bold">
-          {isGreen ? "Maintenance Active — Expires in:" : "⚠ Maintenance Inactive — Redeem a code to activate & start earning!"}
+          {isGreen
+            ? (timerEnabled ? "Maintenance Active — Expires in:" : "Maintenance Active")
+            : "⚠ Maintenance Inactive — Redeem a code to activate & start earning!"}
         </span>
       </div>
       {/* Timer */}
-      <div className="flex items-center gap-2 sm:gap-3">
-        {!isGreen && secondsLeft > 0 && (
-          <span className="text-gray-400 text-sm">Expires in:</span>
-        )}
-        <span className={`font-mono px-3 py-1 rounded-lg text-white tracking-widest text-lg font-bold ${isGreen ? "bg-blue-700" : "bg-gray-800"}`}>
-          {isGreen || secondsLeft > 0 ? formatTime(secondsLeft) : "EXPIRED"}
-        </span>
-        {(isGreen || secondsLeft > 0) && (
-          <span className={`font-normal text-xs ${isGreen ? "text-blue-100" : "text-gray-400"}`}>
-            {isGreen ? "12 Hours" : "120 Hours"}
+      {timerEnabled && (
+        <div className="flex items-center gap-2 sm:gap-3">
+          {!isGreen && secondsLeft > 0 && (
+            <span className="text-gray-400 text-sm">Expires in:</span>
+          )}
+          <span className={`font-mono px-3 py-1 rounded-lg text-white tracking-widest text-lg font-bold ${isGreen ? "bg-blue-700" : "bg-gray-800"}`}>
+            {isGreen || secondsLeft > 0 ? formatTime(secondsLeft) : "EXPIRED"}
           </span>
-        )}
-      </div>
+          {(isGreen || secondsLeft > 0) && (
+            <span className={`font-normal text-xs ${isGreen ? "text-blue-100" : "text-gray-400"}`}>
+              {isGreen ? "12 Hours" : "120 Hours"}
+            </span>
+          )}
+        </div>
+      )}
     </div>
   );
 }
