@@ -7,7 +7,7 @@ const VIEW_HEIGHT = 168;
 const OVERSCAN = 3;
 const EMPTY_CODES = [];
 
-function MemberList({ members, codesByMember, selectedId, currentMember, isSuperAdmin, onSelect }) {
+function MemberList({ members, codesByMember, selectedId, currentMember, isSuperAdmin, onSelect, timerEnabled = true, redeemedCountByMember }) {
   const [search, setSearch] = useState("");
   const query = useDeferredValue(search.toLowerCase());
   const [scrollTop, setScrollTop] = useState(0);
@@ -68,6 +68,8 @@ function MemberList({ members, codesByMember, selectedId, currentMember, isSuper
         <div style={{ height: filtered.length * ROW_HEIGHT, position: "relative" }}>
           {filtered.slice(start, end).map((member, index) => {
             const status = maintenanceStatus(member, codesByMember.get(member.id) || EMPTY_CODES);
+            // No countdown without the redeem timer: redeemed once stays active.
+            const isActive = timerEnabled ? status.isGreen : (redeemedCountByMember?.get(member.id) || 0) > 0;
             return (
               <button
                 key={member.id}
@@ -78,7 +80,7 @@ function MemberList({ members, codesByMember, selectedId, currentMember, isSuper
                 className={`absolute left-0 w-full text-left px-3 py-2.5 border-b border-gray-50 transition-colors flex items-center gap-2 ${selectedId === member.id ? "bg-blue-100" : "hover:bg-gray-50"}`}
                 style={{ top: (start + index) * ROW_HEIGHT, height: ROW_HEIGHT }}
               >
-                <span className={`w-2 h-2 rounded-full flex-shrink-0 ${status.isGreen ? "bg-blue-500" : "bg-black"}`} />
+                <span className={`w-2 h-2 rounded-full flex-shrink-0 ${isActive ? "bg-blue-500" : "bg-black"}`} />
                 <div className="min-w-0">
                   <p className="font-medium text-gray-900 text-sm truncate">{member.username || member.full_name}</p>
                   <p className="text-xs text-gray-400 truncate">{isSuperAdmin ? `L${member.tree_level || 0}` : (member.id === currentMember?.id ? "You" : `L${(member.tree_level || 0) - (currentMember?.tree_level || 0)}`)} · {member.direct_downlines_count || 0}/8</p>

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildVisibleTree, indexChildren, indexLatestCodes, MAX_VISIBLE_NODES } from "./treeData.js";
+import { buildVisibleTree, indexChildren, indexLatestCodes, indexRedeemedCounts, indexEarnedFromDownlines, MAX_VISIBLE_NODES } from "./treeData.js";
 import { maintenanceStatus } from "../../lib/helpers.js";
 
 function flatten(root) {
@@ -48,6 +48,50 @@ test("placement takes precedence over sponsor, and the eight-child and depth lim
   assert.equal(tree.children.length, 0);
   assert.equal(tree.hiddenCount, 8);
   assert.equal(buildVisibleTree(null, index, 5), null);
+});
+
+test("redeemed-count index only counts used codes", () => {
+  const codes = [
+    { is_used: true, used_by_member_id: "a" },
+    { is_used: true, used_by_member_id: "a" },
+    { is_used: false, used_by_member_id: "a" },
+    { is_used: true, used_by_member_id: "b" },
+    { is_used: true, used_by_member_id: null },
+  ];
+  const counts = indexRedeemedCounts(codes);
+  assert.equal(counts.get("a"), 2);
+  assert.equal(counts.get("b"), 1);
+  assert.equal(counts.has(null), false);
+});
+
+test("earned-from-downlines index caps each downline at the upline's own redeemed count", () => {
+  const members = [
+    { id: "u" },
+    { id: "d1", referrer_id: "u" },
+    { id: "d2", referrer_id: "u" },
+    { id: "g1", referrer_id: "d1" },
+  ];
+  const redeemed = new Map([["u", 2], ["d1", 5], ["d2", 1], ["g1", 4]]);
+  const earned = indexEarnedFromDownlines(members, redeemed);
+  // d1 pays at most 2, d2 pays 1, g1 (level 2) pays at most 2 → u earns 5.
+  assert.equal(earned.get("u"), 5);
+  // d1 redeemed 5, so g1's 4 redemptions all count for d1.
+  assert.equal(earned.get("d1"), 4);
+  assert.equal(earned.has("d2"), false);
+});
+
+test("earned-from-downlines index stops at five levels and survives sponsor cycles", () => {
+  const chain = [{ id: "m0" }];
+  for (let i = 1; i <= 6; i++) chain.push({ id: `m${i}`, referrer_id: `m${i - 1}` });
+  const redeemed = new Map(chain.map(m => [m.id, 3]));
+  const earned = indexEarnedFromDownlines(chain, redeemed);
+  assert.equal(earned.get("m0"), 15); // m1..m5 only
+  assert.equal(earned.has("m6"), false);
+
+  const cyclic = [{ id: "a", referrer_id: "b" }, { id: "b", referrer_id: "a" }];
+  const cyclicEarned = indexEarnedFromDownlines(cyclic, new Map([["a", 1], ["b", 1]]));
+  assert.equal(cyclicEarned.get("a"), 1);
+  assert.equal(cyclicEarned.get("b"), 1);
 });
 
 test("latest-code index preserves status and manual timer/override behavior", () => {
