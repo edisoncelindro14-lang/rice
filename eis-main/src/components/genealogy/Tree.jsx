@@ -43,7 +43,7 @@ function TreeNode({ node, childrenByParent, codesByMember, canPlaceMembers, onSe
                 <Ticket className="w-3 h-3" /> {ownRedeemed} redeemed
               </span>
               <span title="Downline redemptions counted toward this member's earnings" className="flex items-center gap-1 font-medium rounded-full px-1.5 py-0.5 bg-white/10">
-                <TrendingUp className="w-3 h-3" /> {earnedFromDownlines} earned
+                <TrendingUp className="w-3 h-3" /> {earnedFromDownlines} downlines redeemed
               </span>
             </>
           )}
