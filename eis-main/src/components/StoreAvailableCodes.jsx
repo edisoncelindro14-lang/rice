@@ -139,7 +139,7 @@ export default function StoreAvailableCodes({ storeId, members, codes, refetchCo
                     </Button>
                     <Button
                       size="sm"
-                      disabled={isLocked || busyId === c.id}
+                      disabled={isLocked || busyId !== null}
                       className={isLocked
                         ? "bg-gray-300 text-gray-500 cursor-not-allowed"
                         : "!bg-blue-600 hover:!bg-blue-700 !text-white"}

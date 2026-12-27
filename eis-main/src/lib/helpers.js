@@ -82,6 +82,15 @@ export const LEVEL_CONFIG = [
 // All 5 levels pay out income when downlines redeem maintenance codes
 export const MAX_BONUS_LEVEL = 5;
 
+// Pairing rule for redemption earnings: an upline can only earn from a downline's
+// code redemptions up to the number of codes the upline has redeemed themselves.
+// e.g. upline redeemed 8 codes → earns from that downline's first 8 redemptions;
+// the downline's 9th redemption pays nothing until the upline redeems a 9th code.
+export function pairingBonusAllowed(uplineId, alreadyEarnedFromDownline, codes = []) {
+  const ownRedeemed = (codes || []).filter(c => c.is_used && c.used_by_member_id === uplineId).length;
+  return (alreadyEarnedFromDownline || 0) < ownRedeemed;
+}
+
 export const TRANSACTION_TYPES = {
   level_bonus: { label: "Level Bonus", color: "bg-emerald-100 text-emerald-700" },
   referral_bonus: { label: "Referral Bonus", color: "bg-blue-100 text-blue-700" },

@@ -167,7 +167,7 @@ export default function CodeCabinet() {
                   </Button>
                   <Button
                     size="sm"
-                    disabled={!canRedeem || redeemBusyId === c.id}
+                    disabled={!canRedeem || redeemBusyId !== null}
                     className={!canRedeem
                       ? "bg-gray-300 text-gray-500 cursor-not-allowed"
                       : "!bg-blue-600 hover:!bg-blue-700 !text-white"}

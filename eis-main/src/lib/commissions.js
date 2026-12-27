@@ -1,5 +1,5 @@
 import { supabase } from "./supabase";
-import { maintenanceStatus, LEVEL_CONFIG, MAX_BONUS_LEVEL } from "./helpers";
+import { maintenanceStatus, LEVEL_CONFIG, MAX_BONUS_LEVEL, pairingBonusAllowed } from "./helpers";
 
 /**
  * Distribute upline commissions when a member is placed.
@@ -26,14 +26,33 @@ export async function distributePlacementCommissions(member, allMembers, allCode
     return maintenanceStatus(m, allCodes).isGreen;
   };
 
-  let distributed = 0;
+  // Upline chain, level 1 through MAX_BONUS_LEVEL
+  const chain = [];
   let current = member;
-
   for (let level = 1; level <= MAX_BONUS_LEVEL; level++) {
     const upline = allMembers.find(m => m.id === current.referrer_id);
     if (!upline) break;
+    chain.push({ upline, level });
+    current = upline;
+  }
+  if (chain.length === 0) return 0;
 
-    if (canEarn(upline)) {
+  // Pairing rule: each upline earns from this member's redemptions only up to
+  // the number of codes that upline has redeemed themselves.
+  const { data: earnedRows } = await supabase
+    .from("transactions")
+    .select("member_id")
+    .eq("type", "referral_bonus")
+    .eq("from_member_id", member.id)
+    .in("member_id", chain.map(c => c.upline.id));
+  const earnedFromDownline = {};
+  (earnedRows || []).forEach(t => {
+    earnedFromDownline[t.member_id] = (earnedFromDownline[t.member_id] || 0) + 1;
+  });
+
+  let distributed = 0;
+  for (const { upline, level } of chain) {
+    if (canEarn(upline) && pairingBonusAllowed(upline.id, earnedFromDownline[upline.id], allCodes)) {
       const bonus = LEVEL_CONFIG.find(l => l.level === level)?.bonus_amount || 0;
       if (bonus > 0) {
         await supabase.from("transactions").insert({
@@ -48,7 +67,6 @@ export async function distributePlacementCommissions(member, allMembers, allCode
         distributed++;
       }
     }
-    current = upline;
   }
 
   return distributed;
