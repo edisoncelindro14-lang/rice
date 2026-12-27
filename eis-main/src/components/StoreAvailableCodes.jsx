@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from "react";
 import { Copy, Clock, Ticket } from "lucide-react";
 import toast from "react-hot-toast";
+import { useTable } from "../lib/useData";
 import { maintenanceStatus, formatTime, formatDate } from "../lib/helpers";
 import { redeemCodeForMember } from "../lib/redeem";
 import { Button } from "./ui";
@@ -9,6 +10,8 @@ import SearchableDropdown from "./SearchableDropdown";
 const REDEEM_UNLOCK_THRESHOLD = 0; // redeem enabled only when 12h maintenance cycle is fully expired
 
 export default function StoreAvailableCodes({ storeId, members, codes, refetchCodes, refetchHistory, onRedeemDone }) {
+  const { data: systemSettings = [] } = useTable("system_settings");
+  const redeemTimerEnabled = systemSettings.find(s => s.setting_key === "redeem_timer_enabled")?.setting_value !== "false";
   const [selectedUser, setSelectedUser] = useState("");
   const [busyId, setBusyId] = useState(null);
   const [now, setNow] = useState(Date.now());
@@ -44,7 +47,7 @@ export default function StoreAvailableCodes({ storeId, members, codes, refetchCo
     if (!member) { toast.error("Member not found"); return; }
 
     const status = maintenanceStatus(member, codes);
-    if (status.isGreen && status.secondsLeft > REDEEM_UNLOCK_THRESHOLD) {
+    if (redeemTimerEnabled && status.isGreen && status.secondsLeft > REDEEM_UNLOCK_THRESHOLD) {
       toast.error(`Redeem unlocks in ${formatTime(status.secondsLeft - REDEEM_UNLOCK_THRESHOLD)} when the 12-hour cycle ends.`);
       return;
     }
@@ -73,7 +76,9 @@ export default function StoreAvailableCodes({ storeId, members, codes, refetchCo
         <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
           <Ticket className="w-5 h-5 text-teal-500" /> Available Codes
         </h2>
-        <p className="text-sm text-gray-500 mt-1">Codes designated to members. Redeem on their behalf when the timer unlocks.</p>
+        <p className="text-sm text-gray-500 mt-1">{redeemTimerEnabled
+          ? "Codes designated to members. Redeem on their behalf when the timer unlocks."
+          : "Codes designated to members. Redeem on their behalf anytime."}</p>
       </div>
 
       <div className="p-6">
@@ -98,7 +103,7 @@ export default function StoreAvailableCodes({ storeId, members, codes, refetchCo
             {filtered.map(c => {
               const member = members.find(m => m.username === c.assigned_username);
               const status = member ? maintenanceStatus(member, codes) : null;
-              const isLocked = status?.isGreen && status.secondsLeft > REDEEM_UNLOCK_THRESHOLD;
+              const isLocked = redeemTimerEnabled && status?.isGreen && status.secondsLeft > REDEEM_UNLOCK_THRESHOLD;
               const unlockSeconds = isLocked ? status.secondsLeft - REDEEM_UNLOCK_THRESHOLD : 0;
 
               return (
