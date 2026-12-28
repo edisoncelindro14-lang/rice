@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Zap, Crown, Timer, ArrowRight, Trophy, Users, RefreshCw, Archive } from "lucide-react";
 import { useTable, useCurrentMember } from "../lib/useData";
-import { buildSlots, cycleWindow, msUntilReset, formatRaceTime, SLOT_FANOUT } from "../lib/speedGenealogy";
+import { buildSlots, cycleWindow, msUntilReset, formatPicoseconds, SLOT_FANOUT } from "../lib/speedGenealogy";
 import { formatTime } from "../lib/helpers";
 import { Button, Badge } from "./ui";
 
@@ -118,7 +118,7 @@ export default function SpeedGenealogy() {
                 </div>
               </div>
               <p className="text-sm text-gray-600">
-                Claimed at <span className="font-mono font-semibold">{formatRaceTime(mySlot.redeemedAt)}</span> with code <span className="font-mono font-semibold">{mySlot.code}</span>. It expires when the board resets in {formatTime(resetSeconds)}.
+                Claimed at <span className="font-mono font-semibold">{formatPicoseconds(mySlot.racePicoseconds)}</span> with code <span className="font-mono font-semibold">{mySlot.code}</span>. It expires when the board resets in {formatTime(resetSeconds)}.
               </p>
               {myDownlines.length > 0 && (
                 <p className="text-sm text-gray-600 mt-2">
@@ -162,7 +162,7 @@ export default function SpeedGenealogy() {
             <h2 className="text-lg font-bold text-gray-900">This Hour's Genealogy</h2>
             <p className="text-sm text-gray-500">Slot 1 is the upline; the next 8 redemptions sit directly under it.</p>
           </div>
-          <Badge className="bg-slate-100 text-slate-600">Server-ordered</Badge>
+          <Badge className="bg-slate-100 text-slate-600">Picosecond race clock</Badge>
         </div>
 
         {slots.length === 0 ? (
@@ -194,7 +194,7 @@ export default function SpeedGenealogy() {
                           {!isMe && isTop && <Crown className="w-4 h-4 text-amber-500" />}
                         </div>
                         <p className="font-semibold text-gray-900 truncate mt-2">@{slot.username}</p>
-                        <p className="text-[11px] font-mono text-gray-500 mt-0.5">{formatRaceTime(slot.redeemedAt)}</p>
+                        <p className="text-[10px] font-mono tabular-nums text-gray-500 mt-0.5 truncate">{formatPicoseconds(slot.racePicoseconds)}</p>
                         <p className="text-[11px] text-gray-400 truncate">
                           {slot.parentRank ? `under #${slot.parentRank}` : "top upline"}
                         </p>
@@ -219,7 +219,8 @@ export default function SpeedGenealogy() {
           <li>The first code redeemed in the hour takes slot 1 — the top upline.</li>
           <li>Each later redemption fills the next slot; every 8 slots form the next level of downlines.</li>
           <li>Slots last until the board resets at the top of the hour, then every slot opens again.</li>
-          <li>Order is decided by the server's first-click sequence, so device clocks cannot change your position.</li>
+          <li>Order is decided by the server's first-click sequence at picosecond resolution, so device clocks cannot change your position.</li>
+          <li>Each slot shows a 12-digit picosecond clock: the server time down to microseconds, then the redemption's insert position inside that microsecond.</li>
           <li>Only your first redemption in an hour counts, so redeeming again does not move you up.</li>
           <li>Every member has room for {SLOT_FANOUT} direct downlines per level.</li>
         </ul>

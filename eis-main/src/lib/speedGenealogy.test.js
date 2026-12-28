@@ -8,6 +8,7 @@ import {
   heapLevel,
   msUntilReset,
   formatRaceTime,
+  formatPicoseconds,
 } from "./speedGenealogy.js";
 
 const HOUR = 60 * 60 * 1000;
@@ -109,6 +110,19 @@ test("race time keeps the stored microsecond fraction", () => {
   assert.equal(formatRaceTime("2026-12-28T06:00:05.123456"), "06:00:05.123456");
   assert.equal(formatRaceTime("2026-12-28T06:00:05"), "06:00:05.000000");
   assert.equal(formatRaceTime("not-a-date"), "—");
+});
+
+test("picosecond clock separates two clicks inside the same microsecond", () => {
+  const shared = "2026-12-28T06:00:05.123456Z";
+  const first = row({ id: "first", redeem_seq: 41, redeemed_by_member_id: "a", redeemed_by_username: "a", redeemed_at: shared });
+  const second = row({ id: "second", redeem_seq: 42, redeemed_by_member_id: "b", redeemed_by_username: "b", redeemed_at: shared });
+  const slots = buildSlots([second, first], NOW);
+
+  assert.deepEqual(slots.map((slot) => slot.memberId), ["a", "b"]);
+  assert.equal(slots[1].racePicoseconds - slots[0].racePicoseconds, 1n);
+  assert.ok(formatPicoseconds(slots[0].racePicoseconds).endsWith("123456000000"));
+  assert.ok(formatPicoseconds(slots[1].racePicoseconds).endsWith("123456000001"));
+  assert.match(formatPicoseconds(slots[0].racePicoseconds), /^\d{2}:\d{2}:\d{2}\.\d{12}$/);
 });
 
 test("cycle length is one hour", () => {

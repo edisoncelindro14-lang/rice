@@ -38,6 +38,7 @@ create index if not exists idx_members_placement on public.members(placement_id)
 - The hourly cycle is aligned to the top of the hour. Slot 1 is the first redemption to reach the database, slots 2-9 are its downlines, slots 10-73 are level 2, and so on (8-way heap, matching the 8-downline limit).
 - Slot logic lives in `src/lib/speedGenealogy.js`; run its tests with `docker compose -f docker-compose.base44.yml exec -T web node --test src/lib/speedGenealogy.test.js`.
 - The Speed Genealogy page polls `code_redemption_history` every 5 seconds and keeps a one-second reset countdown.
+- Slot times are shown as a 12-digit picosecond race clock. Postgres only stores microseconds, so the digits below the microsecond come from the redemption's position inside that microsecond (the `redeem_seq` order), never from the device clock. `picosecondTick`/`formatPicoseconds` in `src/lib/speedGenealogy.js` build it; `buildSlots` assigns `racePicoseconds` per slot.
 
 ## Sponsor transfer invariants
 - Admin sponsor changes call `change_member_sponsor` from migration `011_change_member_sponsor.sql`; apply it manually to the Supabase project used by Vercel (after migration 005). The local compose migration job applies it automatically. A frontend deploy alone is insufficient.

@@ -15,6 +15,46 @@ function redemptionTime(row) {
   return Number.isFinite(time) ? time : 0;
 }
 
+// Postgres stores timestamps at microsecond resolution, so a picosecond clock is
+// built from two parts: the server timestamp down to microseconds, plus the
+// insert order inside that microsecond. The sequence is the real first-click
+// authority, so the sub-microsecond digits are its position, not a guess.
+const PS_PER_MICROSECOND = 1000000n;
+const PS_PER_SECOND = 1000000000000n;
+
+function microsecondKey(row) {
+  const fraction = String(row.redeemed_at || "").match(/\.(\d+)/);
+  const micros = fraction ? fraction[1].padEnd(6, "0").slice(0, 6) : "000000";
+  return `${redemptionTime(row)}:${micros}`;
+}
+
+function epochMicroseconds(row) {
+  const time = redemptionTime(row);
+  const date = new Date(time);
+  const fraction = String(row.redeemed_at || "").match(/\.(\d+)/);
+  const micros = fraction ? fraction[1].padEnd(6, "0").slice(0, 6) : "000000";
+  const millis = BigInt(String(date.getUTCMilliseconds()).padStart(3, "0") + "000");
+  return BigInt(time) * 1000n + (BigInt(micros) - millis);
+}
+
+// Full epoch time in picoseconds: microseconds from the server clock plus the
+// redemption's position inside that microsecond (0-999999 ps).
+export function picosecondTick(row, offsetWithinMicrosecond = 0) {
+  if (!Number.isFinite(redemptionTime(row)) || redemptionTime(row) <= 0) return null;
+  return epochMicroseconds(row) * PS_PER_MICROSECOND + BigInt(offsetWithinMicrosecond);
+}
+
+export function formatPicoseconds(ps) {
+  if (ps === null || ps === undefined) return "—";
+  const value = typeof ps === "bigint" ? ps : BigInt(Math.round(Number(ps)));
+  const seconds = value / PS_PER_SECOND;
+  const fraction = value % PS_PER_SECOND;
+  const date = new Date(Number(seconds) * 1000);
+  if (Number.isNaN(date.getTime())) return "—";
+  const pad = (part, length = 2) => String(part).padStart(length, "0");
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(fraction, 12)}`;
+}
+
 function sequenceValue(row) {
   if (row?.redeem_seq === null || row?.redeem_seq === undefined || row?.redeem_seq === "") return null;
   const value = Number(row.redeem_seq);
@@ -61,21 +101,27 @@ export function buildSlots(history = [], now = Date.now()) {
     }
   }
 
-  return [...firstByMember.values()]
-    .sort(compareRedemptions)
-    .map((row, index) => {
-      const rank = index + 1;
-      return {
-        rank,
-        level: heapLevel(rank),
-        parentRank: rank === 1 ? null : Math.floor((rank - 2) / SLOT_FANOUT) + 1,
-        memberId: row.redeemed_by_member_id,
-        username: row.redeemed_by_username || "Member",
-        code: row.code,
-        redeemedAt: row.redeemed_at,
-        redeemSeq: sequenceValue(row),
-      };
-    });
+  const ordered = [...firstByMember.values()].sort(compareRedemptions);
+  const seenInMicrosecond = new Map();
+
+  return ordered.map((row, index) => {
+    const rank = index + 1;
+    // Two clicks can share a microsecond; the sequence puts them in order inside it.
+    const microKey = microsecondKey(row);
+    const offset = seenInMicrosecond.get(microKey) || 0;
+    seenInMicrosecond.set(microKey, offset + 1);
+    return {
+      rank,
+      level: heapLevel(rank),
+      parentRank: rank === 1 ? null : Math.floor((rank - 2) / SLOT_FANOUT) + 1,
+      memberId: row.redeemed_by_member_id,
+      username: row.redeemed_by_username || "Member",
+      code: row.code,
+      redeemedAt: row.redeemed_at,
+      redeemSeq: sequenceValue(row),
+      racePicoseconds: picosecondTick(row, offset),
+    };
+  });
 }
 
 export function msUntilReset(now = Date.now()) {
