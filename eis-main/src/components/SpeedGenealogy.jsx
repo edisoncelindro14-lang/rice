@@ -3,15 +3,17 @@ import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Zap, Crown, Timer, ArrowRight, Trophy, Users, RefreshCw, Archive } from "lucide-react";
 import { useTable, useCurrentMember } from "../lib/useData";
-import { buildSlots, cycleWindow, msUntilReset, formatPicoseconds, SLOT_FANOUT } from "../lib/speedGenealogy";
+import { buildSlots, cycleWindow, msUntilReset, formatPicoseconds, SLOT_FANOUT, SLOT_LEVELS } from "../lib/speedGenealogy";
 import { formatTime } from "../lib/helpers";
 import { Button, Badge } from "./ui";
 
-const VISIBLE_SLOTS = 24;
+// Slot 1, its 8 downlines and their 64 downlines are rendered in full so each
+// upline visibly holds its 8 downlines, like the member genealogy.
+const VISIBLE_SLOTS = 1 + SLOT_FANOUT + SLOT_FANOUT ** 2;
 const SLOT_PAGE_SIZE = 1000; // the API's per-request row cap
 const SLOT_QUERY_LIMIT = 10000; // redemptions of the hour to read, oldest first
 
-const LEVEL_LABELS = ["Top upline", "Level 1 downlines", "Level 2 downlines", "Level 3 downlines", "Level 4 downlines"];
+const LEVEL_LABELS = ["Top upline", "1st level downlines", "2nd level downlines", "3rd level downlines", "4th level downlines", "5th level downlines"];
 
 export default function SpeedGenealogy() {
   const [now, setNow] = useState(Date.now());
@@ -52,7 +54,8 @@ export default function SpeedGenealogy() {
   const mySlot = currentMember ? slots.find(slot => slot.memberId === currentMember.id) : null;
   const myUpline = mySlot?.parentRank ? slots.find(slot => slot.rank === mySlot.parentRank) : null;
   const myDownlines = mySlot ? slots.filter(slot => slot.parentRank === mySlot.rank) : [];
-  const visibleSlots = slots.slice(0, VISIBLE_SLOTS);
+  const placedSlots = slots.filter(slot => slot.placed);
+  const visibleSlots = placedSlots.slice(0, VISIBLE_SLOTS);
 
   const levels = useMemo(() => {
     const grouped = [];
@@ -140,7 +143,7 @@ export default function SpeedGenealogy() {
                 <div>
                   <p className="text-sm text-gray-500">Your slot this hour</p>
                   <p className="text-xl font-bold text-gray-900">
-                    {mySlot.rank === 1 ? "Top upline" : `Downline of #${mySlot.parentRank}${myUpline ? ` @${myUpline.username}` : ""}`}
+                    {mySlot.rank === 1 ? "Top upline" : `Level ${mySlot.level} downline of #${mySlot.parentRank}${myUpline ? ` @${myUpline.username}` : ""}`}
                   </p>
                 </div>
               </div>
@@ -187,7 +190,9 @@ export default function SpeedGenealogy() {
         <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between gap-3 flex-wrap">
           <div>
             <h2 className="text-lg font-bold text-gray-900">This Hour's Genealogy</h2>
-            <p className="text-sm text-gray-500">Slot 1 is the upline; the next 8 redemptions sit directly under it.</p>
+            <p className="text-sm text-gray-500">
+              Slot 1 is the upline, the next 8 redemptions sit directly under it, and every upline holds up to {SLOT_FANOUT} downlines down to the {SLOT_LEVELS}th level — the same arrangement as the member genealogy.
+            </p>
           </div>
           <Badge className="bg-slate-100 text-slate-600">Picosecond race clock</Badge>
         </div>
@@ -245,9 +250,14 @@ export default function SpeedGenealogy() {
                 </div>
               </div>
             ))}
-            {slots.length > visibleSlots.length && (
+            {placedSlots.length > visibleSlots.length && (
               <p className="text-sm text-gray-500 text-center">
-                +{slots.length - visibleSlots.length} more members claimed slots this hour.
+                +{placedSlots.length - visibleSlots.length} more members claimed slots this hour, down to the {SLOT_LEVELS}th level.
+              </p>
+            )}
+            {slots.length > placedSlots.length && (
+              <p className="text-sm text-amber-700 text-center">
+                {slots.length - placedSlots.length} redemptions are waiting: the {SLOT_LEVELS}-level genealogy is full this hour.
               </p>
             )}
           </div>
@@ -258,7 +268,7 @@ export default function SpeedGenealogy() {
         <h3 className="font-bold text-gray-900 mb-2">How the hourly race works</h3>
         <ul className="text-sm text-gray-600 space-y-1.5 list-disc pl-5">
           <li>The first code redeemed in the hour takes slot 1 — the top upline.</li>
-          <li>Each later redemption fills the next slot; every 8 slots form the next level of downlines.</li>
+          <li>Each later redemption fills the next slot: every upline takes up to {SLOT_FANOUT} direct downlines, down to the {SLOT_LEVELS}th level, exactly like the member genealogy.</li>
           <li>Slots last until the board resets at the top of the hour, then every slot opens again.</li>
           <li>Order is decided by the server's first-click sequence at picosecond resolution, so device clocks cannot change your position.</li>
           <li>Each slot shows a 12-digit picosecond clock: the server time down to microseconds, then the redemption's insert position inside that microsecond.</li>

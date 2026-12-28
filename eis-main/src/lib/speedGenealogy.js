@@ -2,8 +2,15 @@
 // The first redemption to reach the database in each hourly cycle owns the top
 // slot; later redemptions fill the next slots. The board resets at the top of
 // every hour, so all slots are open again and the fastest click wins.
+import { MAX_BONUS_LEVEL } from "./helpers.js";
+
 export const SLOT_CYCLE_MS = 60 * 60 * 1000;
 export const SLOT_FANOUT = 8; // matches the 8-downline limit of the member tree
+// The program's genealogy pays down to the 5th level of downlines, so the race
+// board has the same depth: 1 upline + 8 + 64 + 512 + 4096 + 32768 slots.
+export const SLOT_LEVELS = MAX_BONUS_LEVEL;
+export const SLOT_CAPACITY = Array.from({ length: SLOT_LEVELS + 1 }, (_, level) => SLOT_FANOUT ** level)
+  .reduce((total, count) => total + count, 0);
 
 export function cycleWindow(now = Date.now()) {
   const start = Math.floor(now / SLOT_CYCLE_MS) * SLOT_CYCLE_MS;
@@ -75,12 +82,13 @@ export function compareRedemptions(a, b) {
 }
 
 // Breadth-first arrangement in an 8-ary heap: slot 1 is the top upline,
-// slots 2-9 are its direct downlines, slots 10-73 are level 2, and so on.
+// slots 2-9 are its direct downlines, slots 10-73 are level 2, and so on, up to
+// the 5th level of downlines — the same shape as the member genealogy.
 export function heapLevel(rank) {
   let level = 0;
   let first = 1;
   let count = 1;
-  while (rank >= first + count) {
+  while (rank >= first + count && level < SLOT_LEVELS) {
     first += count;
     count *= SLOT_FANOUT;
     level++;
@@ -106,14 +114,18 @@ export function buildSlots(history = [], now = Date.now()) {
 
   return ordered.map((row, index) => {
     const rank = index + 1;
+    // Slots past the 5th level have no genealogy position, so they wait rather
+    // than being squeezed into the tree.
+    const placed = rank <= SLOT_CAPACITY;
     // Two clicks can share a microsecond; the sequence puts them in order inside it.
     const microKey = microsecondKey(row);
     const offset = seenInMicrosecond.get(microKey) || 0;
     seenInMicrosecond.set(microKey, offset + 1);
     return {
       rank,
+      placed,
       level: heapLevel(rank),
-      parentRank: rank === 1 ? null : Math.floor((rank - 2) / SLOT_FANOUT) + 1,
+      parentRank: rank === 1 || !placed ? null : Math.floor((rank - 2) / SLOT_FANOUT) + 1,
       memberId: row.redeemed_by_member_id,
       username: row.redeemed_by_username || "Member",
       code: row.code,

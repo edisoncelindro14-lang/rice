@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   SLOT_CYCLE_MS,
+  SLOT_LEVELS,
+  SLOT_CAPACITY,
   cycleWindow,
   compareRedemptions,
   buildSlots,
@@ -104,6 +106,27 @@ test("slots fill an 8-wide genealogy breadth-first", () => {
   assert.equal(slots[9].rank, 10);
   assert.equal(slots[9].parentRank, 2);
   assert.equal(slots[9].level, 2);
+});
+
+test("the race tree stops at the 5th level of downlines", () => {
+  assert.equal(SLOT_LEVELS, 5);
+  assert.equal(SLOT_CAPACITY, 1 + 8 + 64 + 512 + 4096 + 32768);
+  assert.equal(heapLevel(SLOT_CAPACITY), 5);
+  assert.equal(heapLevel(SLOT_CAPACITY + 1), 5);
+  // Level 4 holds ranks 586-4681 and level 5 runs to the end of the tree.
+  assert.equal(heapLevel(4681), 4);
+  assert.equal(heapLevel(4682), 5);
+
+  const rows = Array.from({ length: SLOT_CAPACITY + 2 }, (_, index) => row({
+    id: `m${index + 1}`,
+    redeem_seq: index + 1,
+    redeemed_by_member_id: `m${index + 1}`,
+  }));
+  const slots = buildSlots(rows, NOW);
+  assert.equal(slots[SLOT_CAPACITY - 1].placed, true);
+  assert.equal(slots[SLOT_CAPACITY - 1].level, 5);
+  assert.equal(slots[SLOT_CAPACITY].placed, false);
+  assert.equal(slots[SLOT_CAPACITY].parentRank, null);
 });
 
 test("race time keeps the stored microsecond fraction", () => {
