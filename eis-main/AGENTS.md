@@ -38,6 +38,8 @@ create index if not exists idx_members_placement on public.members(placement_id)
 - The hourly cycle is aligned to the top of the hour. Slot 1 is the first redemption to reach the database, slots 2-9 are its downlines, slots 10-73 are level 2, and so on (8-way heap, matching the 8-downline limit).
 - Slot logic lives in `src/lib/speedGenealogy.js`; run its tests with `docker compose -f docker-compose.base44.yml exec -T web node --test src/lib/speedGenealogy.test.js`.
 - The Speed Genealogy page polls `code_redemption_history` every 5 seconds and keeps a one-second reset countdown.
+- The board fetches only the current hour (`$gte`/`$lt` on `redeemed_at`, oldest first, limit 5000) through the range filters in `useTable`. Never go back to a bare `select *` on that table: it grows forever, and hosted Supabase caps a response at 1000 rows, which silently dropped new redemptions off the board while History still listed them.
+- The local PostgREST runs with `PGRST_DB_MAX_ROWS=1000` to match Supabase, so a truncating query fails in development too.
 - Slot times are shown as a 12-digit picosecond race clock. Postgres only stores microseconds, so the digits below the microsecond come from the redemption's position inside that microsecond (the `redeem_seq` order), never from the device clock. `picosecondTick`/`formatPicoseconds` in `src/lib/speedGenealogy.js` build it; `buildSlots` assigns `racePicoseconds` per slot.
 
 ## Sponsor transfer invariants

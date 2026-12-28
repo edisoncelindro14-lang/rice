@@ -47,6 +47,10 @@ export function useTable(tableName, options = {}) {
             for (const [k, v] of Object.entries(value)) {
               query = query.in(k, v);
             }
+          } else if ((key === "$gte" || key === "$lt") && value && typeof value === "object") {
+            for (const [k, v] of Object.entries(value)) {
+              query = key === "$gte" ? query.gte(k, v) : query.lt(k, v);
+            }
           } else {
             query = query.eq(key, value);
           }

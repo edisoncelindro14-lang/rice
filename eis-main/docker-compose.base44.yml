@@ -84,6 +84,9 @@ services:
       - PGRST_JWT_SECRET=super-secret-jwt-token-with-at-least-32-characters-long
       - PGRST_DB_SCHEMA=public
       - PGRST_SERVER_PORT=3000
+      # Hosted Supabase returns at most 1000 rows per request by default; mirror
+      # that here so a query that silently truncates fails in development too.
+      - PGRST_DB_MAX_ROWS=1000
 
   storage:
     image: node:22-alpine
