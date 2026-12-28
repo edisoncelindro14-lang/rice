@@ -20,7 +20,7 @@ export default function SpeedGenealogy() {
   // Only this hour's redemptions are fetched, oldest first, page by page. The
   // history table grows forever and one capped response silently drops the
   // newest rows, which left fresh redemptions off a busy hour's board.
-  const { data: history = [], refetch } = useTable("code_redemption_history", {
+  const { data: history = [], refetch, error: historyError } = useTable("code_redemption_history", {
     filter: {
       $gte: { redeemed_at: new Date(cycle.start).toISOString() },
       $lt: { redeemed_at: new Date(cycle.end).toISOString() },
@@ -28,6 +28,12 @@ export default function SpeedGenealogy() {
     order: "redeemed_at",
     pageSize: SLOT_PAGE_SIZE,
     limit: SLOT_QUERY_LIMIT,
+  });
+  // An empty hour must say whether redemptions are being recorded at all, so a
+  // quiet hour is never mistaken for a broken board.
+  const { data: recent = [], refetch: refetchRecent } = useTable("code_redemption_history", {
+    order: "-redeemed_at",
+    limit: 1,
   });
   const { currentMember } = useCurrentMember(members);
 
@@ -38,9 +44,9 @@ export default function SpeedGenealogy() {
 
   // Other members can claim a slot at any moment, so refresh while the page is open.
   useEffect(() => {
-    const refresh = setInterval(() => refetch(), 5000);
+    const refresh = setInterval(() => { refetch(); refetchRecent(); }, 5000);
     return () => clearInterval(refresh);
-  }, [refetch]);
+  }, [refetch, refetchRecent]);
 
   const slots = useMemo(() => buildSlots(history, cycle.start), [history, cycle.start]);
   const mySlot = currentMember ? slots.find(slot => slot.memberId === currentMember.id) : null;
@@ -73,6 +79,14 @@ export default function SpeedGenealogy() {
       </div>
     );
   }
+
+  const lastRedemptionAt = recent[0]?.redeemed_at ? new Date(recent[0].redeemed_at) : null;
+  const lastMinutesAgo = lastRedemptionAt ? Math.max(0, Math.round((now - lastRedemptionAt.getTime()) / 60000)) : null;
+  const lastRedemptionLabel = lastRedemptionAt
+    ? `${lastRedemptionAt.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} ${
+        lastMinutesAgo < 1 ? "(just now)" : lastMinutesAgo < 60 ? `(${lastMinutesAgo}m ago)` : `(${Math.floor(lastMinutesAgo / 60)}h ${lastMinutesAgo % 60}m ago)`
+      }`
+    : null;
 
   const resetSeconds = Math.ceil(msUntilReset(now) / 1000);
   const elapsed = Math.min(1, (now - cycle.start) / (cycle.end - cycle.start));
@@ -181,7 +195,21 @@ export default function SpeedGenealogy() {
         {slots.length === 0 ? (
           <div className="p-12 text-center">
             <Users className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-            <p className="text-gray-500">No one has redeemed a code this hour. The top slot is available.</p>
+            {historyError ? (
+              <>
+                <p className="text-red-600 font-medium">The board could not be loaded.</p>
+                <p className="text-sm text-gray-500 mt-1">{historyError}</p>
+              </>
+            ) : (
+              <>
+                <p className="text-gray-500">No one has redeemed a code this hour. The top slot is available.</p>
+                <p className="text-sm text-gray-400 mt-2">
+                  {lastRedemptionLabel
+                    ? `Last redemption recorded: ${lastRedemptionLabel}.`
+                    : "No redemptions have been recorded yet."}
+                </p>
+              </>
+            )}
           </div>
         ) : (
           <div className="p-4 sm:p-6 space-y-6">

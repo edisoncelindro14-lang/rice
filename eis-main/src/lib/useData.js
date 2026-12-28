@@ -33,6 +33,7 @@ export function useTable(tableName, options = {}) {
   const cached = cache.get(cacheKey);
   const [data, setData] = useState(cached ?? []);
   const [isLoading, setIsLoading] = useState(enabled && !cached);
+  const [error, setError] = useState(null);
   const loadedOnce = useRef(!!cached);
 
   const fetchData = useCallback(async () => {
@@ -62,6 +63,7 @@ export function useTable(tableName, options = {}) {
       }
       return query;
     };
+    let failure = null;
     try {
       let result = null;
       if (pageSize) {
@@ -71,8 +73,8 @@ export function useTable(tableName, options = {}) {
         const rows = [];
         while (rows.length < max) {
           const size = Math.min(pageSize, max - rows.length);
-          const { data: page, error } = await buildQuery().range(rows.length, rows.length + size - 1);
-          if (error) { rows.length = 0; break; }
+          const { data: page, error: pageError } = await buildQuery().range(rows.length, rows.length + size - 1);
+          if (pageError) { failure = pageError; rows.length = 0; break; }
           const batch = page || [];
           rows.push(...batch);
           if (batch.length < size) break;
@@ -81,18 +83,21 @@ export function useTable(tableName, options = {}) {
       } else {
         let query = buildQuery();
         if (limit) query = query.limit(limit);
-        const { data: page, error } = await query;
-        if (!error) result = page || [];
+        const { data: page, error: pageError } = await query;
+        if (pageError) failure = pageError; else result = page || [];
       }
       if (result) { setCache(cacheKey, result); setData(result); loadedOnce.current = true; }
     } catch (e) {
+      failure = e;
       console.error(`Error fetching ${tableName}:`, e);
     }
+    // A failed request must not look like an empty table on the page.
+    setError(failure ? (failure.message || "Could not load data") : null);
     setIsLoading(false);
   }, [cacheKey, tableName, JSON.stringify(filter), order, limit, pageSize, enabled]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
-  return { data, isLoading, refetch: fetchData };
+  return { data, isLoading, error, refetch: fetchData };
 }
 
 // Hook to get the current logged-in member
