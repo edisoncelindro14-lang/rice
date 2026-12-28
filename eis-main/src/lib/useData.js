@@ -22,14 +22,14 @@ export const clearDataCache = () => { cache.clear(); try { sessionStorage.remove
 export function prefetchTables(names) {
   names.forEach(async (name) => {
     const { data, error } = await supabase.from(name).select("*");
-    if (!error) setCache(`${name}|null|null|null`, data || []);
+    if (!error) setCache(`${name}|null|null|null|null`, data || []);
   });
 }
 
 // Generic data fetcher hook (replaces React Query for simplicity)
 export function useTable(tableName, options = {}) {
-  const { filter = null, order = null, limit = null, enabled = true } = options;
-  const cacheKey = `${tableName}|${JSON.stringify(filter)}|${order}|${limit}`;
+  const { filter = null, order = null, limit = null, pageSize = null, enabled = true } = options;
+  const cacheKey = `${tableName}|${JSON.stringify(filter)}|${order}|${limit}|${pageSize}`;
   const cached = cache.get(cacheKey);
   const [data, setData] = useState(cached ?? []);
   const [isLoading, setIsLoading] = useState(enabled && !cached);
@@ -38,7 +38,7 @@ export function useTable(tableName, options = {}) {
   const fetchData = useCallback(async () => {
     if (!enabled) return;
     if (!loadedOnce.current) setIsLoading(true); // background refetches stay silent
-    try {
+    const buildQuery = () => {
       let query = supabase.from(tableName).select("*");
       if (filter) {
         for (const [key, value] of Object.entries(filter)) {
@@ -60,14 +60,36 @@ export function useTable(tableName, options = {}) {
         const [col, dir] = order.startsWith("-") ? [order.slice(1), false] : [order, true];
         query = query.order(col, { ascending: dir });
       }
-      if (limit) query = query.limit(limit);
-      const { data: result, error } = await query;
-      if (!error) { setCache(cacheKey, result || []); setData(result || []); loadedOnce.current = true; }
+      return query;
+    };
+    try {
+      let result = null;
+      if (pageSize) {
+        // The API returns at most 1000 rows per request, so a busy result set has
+        // to be read page by page; one capped request silently drops the rest.
+        const max = limit || 10000;
+        const rows = [];
+        while (rows.length < max) {
+          const size = Math.min(pageSize, max - rows.length);
+          const { data: page, error } = await buildQuery().range(rows.length, rows.length + size - 1);
+          if (error) { rows.length = 0; break; }
+          const batch = page || [];
+          rows.push(...batch);
+          if (batch.length < size) break;
+        }
+        result = rows;
+      } else {
+        let query = buildQuery();
+        if (limit) query = query.limit(limit);
+        const { data: page, error } = await query;
+        if (!error) result = page || [];
+      }
+      if (result) { setCache(cacheKey, result); setData(result); loadedOnce.current = true; }
     } catch (e) {
       console.error(`Error fetching ${tableName}:`, e);
     }
     setIsLoading(false);
-  }, [cacheKey, tableName, JSON.stringify(filter), order, limit, enabled]);
+  }, [cacheKey, tableName, JSON.stringify(filter), order, limit, pageSize, enabled]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
   return { data, isLoading, refetch: fetchData };
@@ -80,16 +102,31 @@ export function useCurrentMember(members = []) {
 
   useEffect(() => {
     const id = getSessionMemberId();
-    if (id && members.length > 0) {
-      const found = members.find(m => m.id === id);
-      if (found) {
-        setCurrentMember(found);
-        setLoading(false);
-        return;
-      }
+    if (!id) {
+      setCurrentMember(null);
+      setLoading(false);
+      return;
     }
-    if (members.length === 0) return;
-    setLoading(false);
+    const found = members.find(m => m.id === id);
+    if (found) {
+      setCurrentMember(found);
+      setLoading(false);
+      return;
+    }
+    // A large network exceeds the API row limit, so the signed-in member is not
+    // always in the members list. Their own record still resolves by id.
+    let cancelled = false;
+    supabase
+      .from("members")
+      .select("*")
+      .eq("id", id)
+      .limit(1)
+      .then(({ data }) => {
+        if (cancelled) return;
+        if (data?.[0]) setCurrentMember(data[0]);
+        setLoading(false);
+      });
+    return () => { cancelled = true; };
   }, [members]);
 
   return { currentMember, loading };

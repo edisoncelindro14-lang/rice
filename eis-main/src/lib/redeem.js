@@ -38,7 +38,11 @@ export async function redeemCode(codeRecord, currentMember, allMembers, allCodes
   }));
 
   // Fetch fresh data so upline maintenance status is accurate
-  await Promise.all(writes);
+  // Supabase resolves with { error } instead of throwing, so an unsaved
+  // redemption must be reported instead of claimed as successful.
+  const writeResults = await Promise.all(writes);
+  const failedWrite = writeResults.find(r => r && r.error);
+  if (failedWrite) throw new Error(failedWrite.error.message || "The redemption could not be saved");
   const [{ data: freshMembers }, { data: freshCodes }] = await Promise.all([
     supabase.from("members").select("*"),
     supabase.from("maintenance_codes").select("*"),
@@ -86,7 +90,11 @@ export async function redeemCodeForMember(codeRecord, member, allMembers, allCod
     status: "completed",
   }));
 
-  await Promise.all(writes);
+  // Supabase resolves with { error } instead of throwing, so an unsaved
+  // redemption must be reported instead of claimed as successful.
+  const writeResults = await Promise.all(writes);
+  const failedWrite = writeResults.find(r => r && r.error);
+  if (failedWrite) throw new Error(failedWrite.error.message || "The redemption could not be saved");
   const [{ data: freshMembers }, { data: freshCodes }] = await Promise.all([
     supabase.from("members").select("*"),
     supabase.from("maintenance_codes").select("*"),

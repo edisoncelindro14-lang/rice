@@ -8,7 +8,8 @@ import { formatTime } from "../lib/helpers";
 import { Button, Badge } from "./ui";
 
 const VISIBLE_SLOTS = 24;
-const SLOT_QUERY_LIMIT = 5000; // earliest redemptions of the hour, so rank 1 stays correct
+const SLOT_PAGE_SIZE = 1000; // the API's per-request row cap
+const SLOT_QUERY_LIMIT = 10000; // redemptions of the hour to read, oldest first
 
 const LEVEL_LABELS = ["Top upline", "Level 1 downlines", "Level 2 downlines", "Level 3 downlines", "Level 4 downlines"];
 
@@ -16,15 +17,16 @@ export default function SpeedGenealogy() {
   const [now, setNow] = useState(Date.now());
   const cycle = cycleWindow(now);
   const { data: members = [] } = useTable("members");
-  // Only this hour's redemptions are fetched, oldest first. The history table
-  // grows forever and a capped response silently drops the newest rows, which
-  // left fresh redemptions off the board.
+  // Only this hour's redemptions are fetched, oldest first, page by page. The
+  // history table grows forever and one capped response silently drops the
+  // newest rows, which left fresh redemptions off a busy hour's board.
   const { data: history = [], refetch } = useTable("code_redemption_history", {
     filter: {
       $gte: { redeemed_at: new Date(cycle.start).toISOString() },
       $lt: { redeemed_at: new Date(cycle.end).toISOString() },
     },
     order: "redeemed_at",
+    pageSize: SLOT_PAGE_SIZE,
     limit: SLOT_QUERY_LIMIT,
   });
   const { currentMember } = useCurrentMember(members);
