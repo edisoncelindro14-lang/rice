@@ -32,6 +32,13 @@ create index if not exists idx_members_placement on public.members(placement_id)
 
 **If the external Supabase becomes unreachable again:** add `VITE_SUPABASE_URL=https://8000-${BASE44_PUBLIC_HOST_SUFFIX}` and a valid PostgREST JWT as `VITE_SUPABASE_ANON_KEY` to the `web` service `environment:` section in `docker-compose.base44.yml` to fall back to the local PostgREST stack.
 
+## Speed Genealogy (hourly redemption slots)
+- Members have separate Wallet, History, and Speed Genealogy tabs. The board is derived from `code_redemption_history`, not a separate slot table.
+- `supabase/migrations/012_speed_genealogy.sql` adds `redeem_seq` (a Postgres sequence assigned on insert) and a trigger that stamps `redeemed_at` with the server clock. Apply it to the Supabase project used by Vercel too; without it the UI falls back to millisecond timestamps and can tie.
+- The hourly cycle is aligned to the top of the hour. Slot 1 is the first redemption to reach the database, slots 2-9 are its downlines, slots 10-73 are level 2, and so on (8-way heap, matching the 8-downline limit).
+- Slot logic lives in `src/lib/speedGenealogy.js`; run its tests with `docker compose -f docker-compose.base44.yml exec -T web node --test src/lib/speedGenealogy.test.js`.
+- The Speed Genealogy page polls `code_redemption_history` every 5 seconds and keeps a one-second reset countdown.
+
 ## Sponsor transfer invariants
 - Admin sponsor changes call `change_member_sponsor` from migration `011_change_member_sponsor.sql`; apply it manually to the Supabase project used by Vercel (after migration 005). The local compose migration job applies it automatically. A frontend deploy alone is insufficient.
 - A downline/new-sponsor interchange promotes the selected sponsor into the moving member's old position before attaching the member underneath it. Check both referral and effective placement chains, including indirect descendants. Never split this into independent browser-side updates: the database transaction prevents half-swaps and stale count increments.

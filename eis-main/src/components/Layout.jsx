@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate, Link, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { LayoutDashboard, GitBranch, Users, Wallet, Layers, User, Shield, Crown, Store, LogOut, Menu, X, ChevronRight, Archive } from "lucide-react";
+import { LayoutDashboard, GitBranch, Users, Wallet, Layers, User, Shield, Crown, Store, LogOut, Menu, X, ChevronRight, Archive, History, Zap } from "lucide-react";
 import { useTable, useCurrentMember } from "../lib/useData";
 import { clearMemberSession, getSessionMemberId } from "../lib/auth";
 import { MaintenanceBanner } from "./MaintenanceBanner";
@@ -14,6 +14,9 @@ const LOGO_URL = "https://media.base44.com/images/public/6ac1daab80dea63a77ad8fa
 const NAV_ITEMS = [
   { name: "Dashboard", icon: LayoutDashboard, path: "Dashboard" },
   { name: "ProductPrime Tree", icon: GitBranch, path: "Genealogy" },
+  { name: "Speed Genealogy", icon: Zap, path: "SpeedGenealogy" },
+  { name: "Wallet", icon: Wallet, path: "Wallet" },
+  { name: "History", icon: History, path: "History" },
   { name: "1st Level Monitoring", icon: Users, path: "Monitoring" },
   { name: "Total Withdrawal", icon: Wallet, path: "Earnings" },
   { name: "ProductPrime ComPlan", icon: Layers, path: "LevelBonuses" },

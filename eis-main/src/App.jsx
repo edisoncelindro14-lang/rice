@@ -17,9 +17,13 @@ import SubAdmin from "./components/SubAdmin";
 import SupAdmin from "./components/SupAdmin";
 import Store from "./components/Store";
 import CodeCabinet from "./components/CodeCabinet";
+import Wallet from "./components/Wallet";
+import History from "./components/History";
+import SpeedGenealogy from "./components/SpeedGenealogy";
 
 const PAGES = {
   Dashboard, Genealogy, Earnings, Monitoring, LevelBonuses, Profile, Admin, SubAdmin, SupAdmin, Store, CodeCabinet,
+  Wallet, History, SpeedGenealogy,
 };
 
 function PageRouter() {
