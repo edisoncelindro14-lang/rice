@@ -9,7 +9,7 @@ import { supabase } from "../lib/supabase";
 import toast from "react-hot-toast";
 import MemberList from "./genealogy/MemberList";
 import Tree from "./genealogy/Tree";
-import { indexChildren, indexLatestCodes } from "./genealogy/treeData";
+import { indexChildren, indexLatestCodes, indexRedeemedCounts, indexEarnedFromDownlines } from "./genealogy/treeData";
 
 function Genealogy() {
   const [selected, setSelected] = useState(null);
@@ -24,6 +24,7 @@ function Genealogy() {
   const [placing, setPlacing] = useState(false);
   const { data: members = [], isLoading, refetch: refetchMembers } = useTable("members");
   const { data: codes = [] } = useTable("maintenance_codes");
+  const { data: systemSettings = [] } = useTable("system_settings");
   const { currentMember } = useCurrentMember(members);
 
   useEffect(() => {
@@ -60,6 +61,11 @@ function Genealogy() {
   const isSuperAdmin = currentMember?.username === "supadmin" || currentMember?.username === "admin";
   const childrenByParent = useMemo(() => indexChildren(allApproved), [allApproved]);
   const codesByMember = useMemo(() => indexLatestCodes(codes), [codes]);
+
+  // With the redeem timer off, slots show redemption cycles instead of countdowns.
+  const redeemTimerEnabled = systemSettings.find(s => s.setting_key === "redeem_code_timer_enabled")?.setting_value !== "false";
+  const redeemedCountByMember = useMemo(() => indexRedeemedCounts(codes), [codes]);
+  const earnedByMember = useMemo(() => indexEarnedFromDownlines(members, redeemedCountByMember), [members, redeemedCountByMember]);
 
   // Non-super-admin viewers only see their own downline tree — supadmin, admin,
   // and crosslines (members outside their downline lineage) are hidden.
@@ -250,6 +256,8 @@ function Genealogy() {
           currentMember={currentMember}
           isSuperAdmin={isSuperAdmin}
           onSelect={selectMember}
+          timerEnabled={redeemTimerEnabled}
+          redeemedCountByMember={redeemedCountByMember}
         />
 
         {/* Right: Tree visualization */}
@@ -295,6 +303,9 @@ function Genealogy() {
                   onPlace={setPlacementTarget}
                   maxDepth={maxDepth}
                   paused={isDragging}
+                  timerEnabled={redeemTimerEnabled}
+                  redeemedCountByMember={redeemedCountByMember}
+                  earnedByMember={earnedByMember}
                 />
               ) : (
                 <div className="flex flex-col items-center justify-center py-16 text-gray-400">

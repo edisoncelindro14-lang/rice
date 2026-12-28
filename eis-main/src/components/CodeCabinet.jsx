@@ -18,7 +18,7 @@ export default function CodeCabinet() {
   const { data: members = [] } = useTable("members");
   const { data: codes = [], refetch: refetchCodes } = useTable("maintenance_codes");
   const { data: redemptionHistory = [], refetch: refetchHistory } = useTable("code_redemption_history");
-  const { data: systemSettings = [] } = useTable("system_settings");
+  const { data: systemSettings = [], refetch: refetchSettings } = useTable("system_settings");
   const { currentMember } = useCurrentMember(members);
   const [redeemBusyId, setRedeemBusyId] = useState(null);
   const [now, setNow] = useState(Date.now());
@@ -41,9 +41,9 @@ export default function CodeCabinet() {
         refetchCodes();
       })
       .subscribe();
-    const interval = setInterval(() => { refetchCodes(); refetchHistory(); }, 5000);
+    const interval = setInterval(() => { refetchCodes(); refetchHistory(); refetchSettings(); }, 5000);
     return () => { supabase.removeChannel(channel); clearInterval(interval); };
-  }, [refetchCodes, refetchHistory, currentMember]);
+  }, [refetchCodes, refetchHistory, refetchSettings, currentMember]);
 
   const myCodes = useMemo(() => {
     if (!currentMember) return [];
@@ -69,9 +69,10 @@ export default function CodeCabinet() {
     toast.success("Code copied! Paste it in the Maintenance Code box on your Dashboard.");
   }
 
+  const redeemTimerEnabled = systemSettings.find(s => s.setting_key === "redeem_code_timer_enabled")?.setting_value !== "false";
   const maintenance = currentMember ? maintenanceStatus(currentMember, codes) : null;
-  // Redeem is locked unless: never redeemed before, maintenance expired, or ≤1h left on the 12h countdown
-  const canRedeem = !maintenance || !maintenance.isGreen || maintenance.secondsLeft <= REDEEM_UNLOCK_THRESHOLD;
+  // Redeem is locked unless: timer is off, never redeemed before, maintenance expired, or ≤2h left on the 12h countdown
+  const canRedeem = !redeemTimerEnabled || !maintenance || !maintenance.isGreen || maintenance.secondsLeft <= REDEEM_UNLOCK_THRESHOLD;
   const lockSeconds = maintenance && maintenance.isGreen ? maintenance.secondsLeft : 0;
 
   async function handleRedeem(code) {
@@ -99,7 +100,11 @@ export default function CodeCabinet() {
         </div>
         <div>
           <h1 className="text-3xl font-bold text-gray-900">Code Cabinet</h1>
-          <p className="text-gray-500">Codes assigned to you by the store. Redemption unlocks when your 12-hour maintenance cycle has 2 hours remaining.</p>
+          <p className="text-gray-500">
+            {redeemTimerEnabled
+              ? "Codes assigned to you by the store. Redemption unlocks when your 12-hour maintenance cycle has 2 hours remaining."
+              : "Codes assigned to you by the store. Redeem them anytime."}
+          </p>
         </div>
       </motion.div>
 
@@ -150,7 +155,7 @@ export default function CodeCabinet() {
                 <div>
                   <p className="font-mono font-bold text-gray-900">{c.code}</p>
                   <p className="text-xs text-gray-400 mt-0.5">Received {formatDate(c.created_at, "MMM d, yyyy h:mm a")}</p>
-                  {!canRedeem && (
+                  {redeemTimerEnabled && !canRedeem && (
                     <p className="text-xs font-semibold text-orange-600 mt-1 flex items-center gap-1">
                       <Clock className="w-3 h-3" /> Unlocks in {formatTime(lockSeconds - REDEEM_UNLOCK_THRESHOLD)}
                     </p>
@@ -162,7 +167,7 @@ export default function CodeCabinet() {
                   </Button>
                   <Button
                     size="sm"
-                    disabled={!canRedeem || redeemBusyId === c.id}
+                    disabled={!canRedeem || redeemBusyId !== null}
                     className={!canRedeem
                       ? "bg-gray-300 text-gray-500 cursor-not-allowed"
                       : "!bg-blue-600 hover:!bg-blue-700 !text-white"}

@@ -81,7 +81,13 @@ begin
     for lvl in 1..5 loop
       select u.* into up from public.members u where u.id = (select referrer_id from public.members where id = cur);
       if not found then exit; end if;
-      if up.status = 'approved' and public.member_is_green(up) then
+      -- Pairing rule: an upline earns from this downline's redemptions only up to the
+      -- number of codes that upline has redeemed themselves (8 redeemed -> 8 paid, etc.)
+      if up.status = 'approved' and public.member_is_green(up)
+         and (select count(*) from public.transactions t
+              where t.member_id = up.id and t.from_member_id = r.id and t.type = 'referral_bonus')
+             < (select count(*) from public.maintenance_codes mc
+                where mc.is_used and mc.used_by_member_id = up.id) then
         insert into public.transactions (member_id, type, amount, bonus_level, description, status, from_member_id)
           values (up.id, 'referral_bonus', 1, lvl, 'Level ' || lvl || ' bonus from ' || r.username, 'completed', r.id);
       end if;

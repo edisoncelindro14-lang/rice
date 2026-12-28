@@ -1,5 +1,5 @@
 import { supabase } from "./supabase";
-import { maintenanceStatus, LEVEL_CONFIG, MAX_BONUS_LEVEL } from "./helpers";
+import { maintenanceStatus, LEVEL_CONFIG, MAX_BONUS_LEVEL, pairingBonusAllowed } from "./helpers";
 
 // Redeem a maintenance code directly (used by CodeCabinet shortcut + Dashboard)
 export async function redeemCode(codeRecord, currentMember, allMembers, allCodes) {
@@ -110,26 +110,46 @@ async function distributeUplineBonuses(member, allMembers, allCodes, codeRecord)
     return status.isGreen;
   };
 
-  const bonusWrites = [];
+  // Upline chain, level 1 through MAX_BONUS_LEVEL
+  const chain = [];
   let current = member;
   for (let level = 1; level <= MAX_BONUS_LEVEL; level++) {
     const upline = allMembers.find(m => m.id === current.referrer_id);
     if (!upline) break;
-    if (canEarn(upline)) {
-      const bonus = LEVEL_CONFIG.find(l => l.level === level)?.bonus_amount || 0;
-      if (bonus > 0) {
-        bonusWrites.push(supabase.from("transactions").insert({
-          member_id: upline.id,
-          type: "referral_bonus",
-          amount: bonus,
-          bonus_level: level,
-          description: `Level ${level} bonus from ${member.username}`,
-          status: "completed",
-          from_member_id: member.id,
-        }));
-      }
-    }
+    chain.push({ upline, level });
     current = upline;
+  }
+  if (chain.length === 0) return;
+
+  // Pairing rule: each upline earns from this downline's redemptions only up to
+  // the number of codes that upline has redeemed themselves.
+  const { data: earnedRows } = await supabase
+    .from("transactions")
+    .select("member_id")
+    .eq("type", "referral_bonus")
+    .eq("from_member_id", member.id)
+    .in("member_id", chain.map(c => c.upline.id));
+  const earnedFromDownline = {};
+  (earnedRows || []).forEach(t => {
+    earnedFromDownline[t.member_id] = (earnedFromDownline[t.member_id] || 0) + 1;
+  });
+
+  const bonusWrites = [];
+  for (const { upline, level } of chain) {
+    if (!canEarn(upline)) continue;
+    if (!pairingBonusAllowed(upline.id, earnedFromDownline[upline.id], allCodes)) continue;
+    const bonus = LEVEL_CONFIG.find(l => l.level === level)?.bonus_amount || 0;
+    if (bonus > 0) {
+      bonusWrites.push(supabase.from("transactions").insert({
+        member_id: upline.id,
+        type: "referral_bonus",
+        amount: bonus,
+        bonus_level: level,
+        description: `Level ${level} bonus from ${member.username}`,
+        status: "completed",
+        from_member_id: member.id,
+      }));
+    }
   }
   await Promise.all(bonusWrites);
 }
