@@ -44,8 +44,6 @@ export default function Admin() {
   const [gcash, setGcash] = useState({ gcash_number: "", gcash_name: "" });
   const [minAmount, setMinAmount] = useState("300");
   const [savingMin, setSavingMin] = useState(false);
-  const [autoRedeemTime, setAutoRedeemTime] = useState("");
-  const [autoRedeemEnabled, setAutoRedeemEnabled] = useState(true);
   const [redeemTimerEnabled, setRedeemTimerEnabled] = useState(true);
   const [txSearch, setTxSearch] = useState("");
   const [tabVisibility, setTabVisibility] = useState({ monitoring: true, subadmin: true, terms: true, complan: true, product_conversion: true });
@@ -87,8 +85,6 @@ export default function Admin() {
     });
     const minSetting = settings.find(s => s.setting_key === "withdrawal_minimum_amount");
     if (minSetting) setMinAmount(minSetting.setting_value);
-    setAutoRedeemTime(map.auto_redeem_start_time || "");
-    setAutoRedeemEnabled(map.auto_redeem_enabled !== "false");
     setRedeemTimerEnabled(map.redeem_code_timer_enabled !== "false");
     setAnnouncementText(map.announcement_text || "");
     setAnnouncementEnabled(map.announcement_enabled === "true");
@@ -518,37 +514,6 @@ export default function Admin() {
       toast.success(`Minimum withdrawal set to ₱${val.toLocaleString()}`);
     } catch { toast.error("Failed to update"); }
     setSavingMin(false);
-  }
-
-  async function saveAutoRedeemTime() {
-    if (!autoRedeemTime) { toast.error("Set a start time"); return; }
-    try {
-      const existing = settings.find(s => s.setting_key === "auto_redeem_start_time");
-      if (existing) await updateRecord("system_settings", existing.id, { setting_value: autoRedeemTime });
-      else await createRecord("system_settings", { setting_key: "auto_redeem_start_time", setting_value: autoRedeemTime });
-      // Reset today's run so the new time takes effect: if it is still ahead today it will fire then,
-      // if it has already passed today it waits until tomorrow.
-      const tzSetting = settings.find(s => s.setting_key === "auto_redeem_timezone")?.setting_value || "Asia/Manila";
-      const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: tzSetting, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(new Date()).map(x => [x.type, x.value]));
-      const [th, tm] = autoRedeemTime.split(":").map(Number);
-      const passed = th * 60 + tm <= (+p.hour) * 60 + (+p.minute);
-      const lastRunValue = passed ? `${p.year}-${p.month}-${p.day}` : "";
-      const lastRun = settings.find(s => s.setting_key === "auto_redeem_last_run");
-      if (lastRun) await updateRecord("system_settings", lastRun.id, { setting_value: lastRunValue });
-      else if (passed) await createRecord("system_settings", { setting_key: "auto_redeem_last_run", setting_value: lastRunValue });
-      toast.success("Auto-redeem start time saved");
-    } catch { toast.error("Failed to update"); }
-  }
-
-  async function toggleAutoRedeem() {
-    const newVal = !autoRedeemEnabled;
-    setAutoRedeemEnabled(newVal);
-    try {
-      const existing = settings.find(s => s.setting_key === "auto_redeem_enabled");
-      if (existing) await updateRecord("system_settings", existing.id, { setting_value: String(newVal) });
-      else await createRecord("system_settings", { setting_key: "auto_redeem_enabled", setting_value: String(newVal) });
-      toast.success(`Auto-redeem ${newVal ? "enabled" : "disabled"}`);
-    } catch { toast.error("Failed to update"); setAutoRedeemEnabled(!newVal); }
   }
 
   async function toggleRedeemTimer() {
@@ -1458,24 +1423,6 @@ export default function Admin() {
                 className={`relative w-12 h-6 rounded-full transition-colors ${redeemTimerEnabled ? "bg-green-500" : "bg-gray-300"}`}>
                 <div className={`absolute top-0.5 w-5 h-5 bg-white rounded-full transition-transform ${redeemTimerEnabled ? "translate-x-6" : "translate-x-0.5"}`} />
               </button>
-            </div>
-          </div>
-          <div className="bg-white rounded-3xl shadow-lg border border-gray-100 p-6">
-            <h2 className="text-lg font-bold text-gray-900 mb-1 flex items-center gap-2"><Clock className="w-5 h-5 text-amber-500" /> Auto-Redeem</h2>
-            <p className="text-sm text-gray-500 mb-4">Members' auto-redeem for store-generated codes starts at this time of day.</p>
-            <div className="flex items-center justify-between p-3 rounded-xl border border-gray-100 mb-4">
-              <div>
-                <span className="font-medium text-gray-700">Auto-Redeem Enabled</span>
-                <p className="text-xs text-gray-400">When off, the auto-redeem section is hidden from members' Code Cabinet.</p>
-              </div>
-              <button onClick={toggleAutoRedeem}
-                className={`relative w-12 h-6 rounded-full transition-colors ${autoRedeemEnabled ? "bg-green-500" : "bg-gray-300"}`}>
-                <div className={`absolute top-0.5 w-5 h-5 bg-white rounded-full transition-transform ${autoRedeemEnabled ? "translate-x-6" : "translate-x-0.5"}`} />
-              </button>
-            </div>
-            <div className="flex gap-3 items-end">
-              <div className="flex-1"><Label>Start time</Label><Input type="time" value={autoRedeemTime} onChange={e => setAutoRedeemTime(e.target.value)} /></div>
-              <Button onClick={saveAutoRedeemTime} className="bg-gradient-to-r from-emerald-500 to-teal-600 text-white">Save</Button>
             </div>
           </div>
           <div className="bg-white rounded-3xl shadow-lg border border-gray-100 p-6">

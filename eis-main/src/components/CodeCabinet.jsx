@@ -8,7 +8,6 @@ import { supabase } from "../lib/supabase";
 import { redeemCode } from "../lib/redeem";
 import { formatDate, formatTime, maintenanceStatus } from "../lib/helpers";
 import { Button, Badge } from "./ui";
-import AutoRedeemPanel from "./AutoRedeemPanel";
 import WeeklyRedeemMonitor from "./WeeklyRedeemMonitor";
 
 const REDEEM_UNLOCK_THRESHOLD = 7200; // redeem enabled when 12h maintenance countdown has ≤2h left
@@ -124,16 +123,6 @@ export default function CodeCabinet() {
           <p className="text-sm text-gray-500">Redeemed</p>
         </div>
       </div>
-
-      {systemSettings.find(s => s.setting_key === "auto_redeem_enabled")?.setting_value !== "false" && (
-      <AutoRedeemPanel
-        pending={pending}
-        member={currentMember}
-        members={members}
-        codes={codes}
-        onDone={() => { refetchCodes(); refetchHistory(); }}
-      />
-      )}
 
       <WeeklyRedeemMonitor
         title="My Weekly Redeemed Codes"
